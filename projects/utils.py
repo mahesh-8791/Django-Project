@@ -1,6 +1,6 @@
-from .models import Project, Tag
-from django.db.models import Q
+from django.db.models import Q, Case, When, IntegerField
 from django.core.paginator import Paginator, PageNotAnInteger, EmptyPage
+from .models import Project, Tag
 
 
 def paginateProjects(request, projects, results):
@@ -46,5 +46,12 @@ def searchProjects(request):
         Q(description__icontains=search_query) |
         Q(owner__name__icontains=search_query) |
         Q(tags__in=tags)
-    )
+    ).annotate(
+        is_mine=Case(
+            When(owner__username='maheshdev', then=0),
+            default=1,
+            output_field=IntegerField(),
+        )
+    ).order_by('is_mine', '-vote_ratio', '-vote_total', 'title')
+
     return projects, search_query

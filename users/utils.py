@@ -1,7 +1,6 @@
-from django.db.models import Q
-from .models import Profile, Skill
-
+from django.db.models import Q, Case, When, IntegerField
 from django.core.paginator import Paginator, PageNotAnInteger, EmptyPage
+from .models import Profile, Skill
 
 
 def paginateProfiles(request, profiles, results):
@@ -44,6 +43,12 @@ def searchProfiles(request):
         Q(name__icontains=search_query) |
         Q(short_intro__icontains=search_query) |
         Q(skill__in=skills)
-    )
+    ).annotate(
+        is_me=Case(
+            When(username='maheshdev', then=0),
+            default=1,
+            output_field=IntegerField(),
+        )
+    ).order_by('is_me', '-created')
 
     return profiles, search_query
