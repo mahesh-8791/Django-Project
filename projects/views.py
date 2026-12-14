@@ -1,56 +1,91 @@
-from urllib import request
+from django.core import paginator
 from django.shortcuts import render, redirect
 from django.http import HttpResponse
 from django.contrib.auth.decorators import login_required
-from projects.forms import ProjectForm
-from .models import Project
+from django.contrib import messages
+from .models import Project, Tag
+from .forms import ProjectForm, ReviewForm
+from .utils import searchProjects, paginateProjects
 
 
 def projects(request):
-    projects = Project.objects.all()
-    context = {'projects': projects}
+    projects, search_query = searchProjects(request)
+    custom_range, projects = paginateProjects(request, projects, 6)
+
+    context = {'projects': projects,
+               'search_query': search_query, 'custom_range': custom_range}
     return render(request, 'projects/projects.html', context)
+
 
 def project(request, pk):
     projectObj = Project.objects.get(id=pk)
-    
-    return render(request, 'projects/single-project.html', {'project': projectObj})
+    form = ReviewForm()
+
+    if request.method == 'POST':
+        form = ReviewForm(request.POST)
+        review = form.save(commit=False)
+        review.project = projectObj
+        review.owner = request.user.profile
+        review.save()
+
+        projectObj.getVoteCount
+
+        messages.success(request, 'Your review was successfully submitted!')
+        return redirect('project', pk=projectObj.id)
+
+    return render(request, 'projects/single-project.html', {'project': projectObj, 'form': form})
 
 
-@login_required(login_url='login')
-def createProject(request): 
-        form = ProjectForm()
+@login_required(login_url="login")
+def createProject(request):
+    profile = request.user.profile
+    form = ProjectForm()
 
-        if request.method == 'POST':        #CRUD Operation --> Create, Read, Update, Delete
-            form = ProjectForm(request.POST, request.FILES) # request.FILES to handle file uploads.
+    if request.method == 'POST':
+        newtags = request.POST.get('newtags').replace(',',  " ").split()
+        form = ProjectForm(request.POST, request.FILES)
         if form.is_valid():
-            form.save()
-            return redirect('projects') #user redirected to projects page after creating project.
+            project = form.save(commit=False)
+            project.owner = profile
+            project.save()
 
-        context = {'form': form}  #form variable passed to template.
-        return render(request, 'projects/project_form.html', context) 
+            for tag in newtags:
+                tag, created = Tag.objects.get_or_create(name=tag)
+                project.tags.add(tag)
+            return redirect('account')
 
-
-@login_required(login_url='login')
-def updateProject(request, pk): 
-    project = Project.objects.get(id=pk)
-    form = ProjectForm(instance=project) # instance is project that we want to update.
-
-    if request.method == 'POST':        #CRUD Operation --> Create, Read, Update, Delete
-        form = ProjectForm(request.POST, request.FILES, instance=project) # #to check which project to update.
-    if form.is_valid():
-        form.save()
-        return redirect('projects') #user redirected to projects page after creating project.
-
-    context = {'form': form}  #form variable passed to template.
-    return render(request, 'projects/project_form.html', context) 
+    context = {'form': form}
+    return render(request, "projects/project_form.html", context)
 
 
-@login_required(login_url='login')
+@login_required(login_url="login")
+def updateProject(request, pk):
+    profile = request.user.profile
+    project = profile.project_set.get(id=pk)
+    form = ProjectForm(instance=project)
+
+    if request.method == 'POST':
+        newtags = request.POST.get('newtags').replace(',',  " ").split()
+
+        form = ProjectForm(request.POST, request.FILES, instance=project)
+        if form.is_valid():
+            project = form.save()
+            for tag in newtags:
+                tag, created = Tag.objects.get_or_create(name=tag)
+                project.tags.add(tag)
+
+            return redirect('account')
+
+    context = {'form': form, 'project': project}
+    return render(request, "projects/project_form.html", context)
+
+
+@login_required(login_url="login")
 def deleteProject(request, pk):
-     project = Project.objects.get(id=pk) #to pass the object to template.
-     if request.method == 'POST':
-         project.delete()
-         return redirect('projects') #after deletion redirect to projects page.
-     context = {'object': project}
-     return render(request, 'projects/delete_template.html', context)
+    profile = request.user.profile
+    project = profile.project_set.get(id=pk)
+    if request.method == 'POST':
+        project.delete()
+        return redirect('projects')
+    context = {'object': project}
+    return render(request, 'delete_template.html', context)
