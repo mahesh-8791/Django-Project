@@ -11,6 +11,10 @@ from django.conf import settings
 
 
 def createProfile(sender, instance, created, **kwargs):
+    # Skip when data is being loaded with loaddata (raw save)
+    if kwargs.get('raw', False):
+        return
+
     if created:
         user = instance
         profile = Profile.objects.create(
@@ -31,11 +35,14 @@ def createProfile(sender, instance, created, **kwargs):
                 [profile.email],
                 fail_silently=False,
             )
-        except:
+        except Exception:
             print('Email failed to send...')
 
 
 def updateUser(sender, instance, created, **kwargs):
+    if kwargs.get('raw', False):
+        return
+
     profile = instance
     user = profile.user
 
@@ -50,7 +57,7 @@ def deleteUser(sender, instance, **kwargs):
     try:
         user = instance.user
         user.delete()
-    except:
+    except Exception:
         pass
 
 
