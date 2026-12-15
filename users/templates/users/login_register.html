@@ -23,10 +23,6 @@
                 <label for="formInput#text">{{field.label}}</label>
                 {{field}}
 
-                <!-- {% if field.help_text %}
-                <small>{{field.help_text}}</small>
-                {% endif %} -->
-
                 {% for error in field.errors %}
                 <p style="color: red;">{{error}}</p>
                 {% endfor %}
@@ -36,7 +32,7 @@
             {% endfor %}
 
             <div class="auth__actions">
-                <input class="btn btn--sub btn--lg" type="submit" value="Sign  In" />
+                <input class="btn btn--sub btn--lg" type="submit" value="Sign Up" />
             </div>
         </form>
         <div class="auth__alternative">
@@ -45,7 +41,6 @@
         </div>
     </div>
 </div>
-
 
 
 {% else %}
@@ -80,21 +75,23 @@
 
             <div class="auth__actions">
                 <input class="btn btn--sub btn--lg" type="submit" value="Log In" />
+                {% if ALLOW_PASSWORD_RESET %}
                 <a href="{% url 'reset_password' %}">Forget Password?</a>
+                {% endif %}
             </div>
         </form>
 
+        {% if ALLOW_SIGNUP %}
         <div class="auth__alternative">
             <p>Don’t have an Account?</p>
             <a href="{% url 'register' %}">Sign Up</a>
         </div>
+        {% endif %}
     </div>
 </div>
 
 
 {% endif %}
-
-
 
 
 {% endblock content %}

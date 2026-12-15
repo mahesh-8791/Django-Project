@@ -1,35 +1,36 @@
-from django.dispatch.dispatcher import receiver
-from django.shortcuts import render, redirect
+from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import login, authenticate, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
-from django.contrib.auth.models import User
-from django.urls import conf
-from django.db.models import Q
-from .models import Profile, Message
+from django.conf import settings
+from django.utils.http import url_has_allowed_host_and_scheme
+from .models import Profile
 from .forms import CustomUserCreationForm, ProfileForm, SkillForm, MessageForm
 from .utils import searchProfiles, paginateProfiles
 
-def loginUser(request):
-    page = 'login'
 
+def loginUser(request):
     if request.user.is_authenticated:
         return redirect('profiles')
 
     if request.method == 'POST':
-        username = request.POST['username'].lower()
-        password = request.POST['password']
-
-        try:
-            user = User.objects.get(username=username)
-        except:
-            messages.error(request, 'Username does not exist')
+        username = request.POST.get('username', '').lower()
+        password = request.POST.get('password', '')
 
         user = authenticate(request, username=username, password=password)
 
         if user is not None:
             login(request, user)
-            return redirect(request.GET['next'] if 'next' in request.GET else 'account')
+
+            # Only follow "next" if it points to this site
+            next_url = request.GET.get('next')
+            if next_url and url_has_allowed_host_and_scheme(
+                    next_url,
+                    allowed_hosts={request.get_host()},
+                    require_https=request.is_secure()):
+                return redirect(next_url)
+
+            return redirect('account')
 
         else:
             messages.error(request, 'Username OR password is incorrect')
@@ -44,6 +45,11 @@ def logoutUser(request):
 
 
 def registerUser(request):
+    if not getattr(settings, 'ALLOW_SIGNUP', True):
+        messages.info(
+            request, 'Registration is disabled on this site.')
+        return redirect('login')
+
     page = 'register'
     form = CustomUserCreationForm()
 
@@ -60,7 +66,7 @@ def registerUser(request):
             return redirect('edit-account')
 
         else:
-            messages.success(
+            messages.error(
                 request, 'An error has occurred during registration')
 
     context = {'page': page, 'form': form}
@@ -77,7 +83,7 @@ def profiles(request):
 
 
 def userProfile(request, pk):
-    profile = Profile.objects.get(id=pk)
+    profile = get_object_or_404(Profile, id=pk)
 
     topSkills = profile.skill_set.exclude(description__exact="")
     otherSkills = profile.skill_set.filter(description="")
@@ -135,7 +141,7 @@ def createSkill(request):
 @login_required(login_url='login')
 def updateSkill(request, pk):
     profile = request.user.profile
-    skill = profile.skill_set.get(id=pk)
+    skill = get_object_or_404(profile.skill_set.all(), id=pk)
     form = SkillForm(instance=skill)
 
     if request.method == 'POST':
@@ -152,7 +158,8 @@ def updateSkill(request, pk):
 @login_required(login_url='login')
 def deleteSkill(request, pk):
     profile = request.user.profile
-    skill = profile.skill_set.get(id=pk)
+    skill = get_object_or_404(profile.skill_set.all(), id=pk)
+
     if request.method == 'POST':
         skill.delete()
         messages.success(request, 'Skill was deleted successfully!')
@@ -174,22 +181,22 @@ def inbox(request):
 @login_required(login_url='login')
 def viewMessage(request, pk):
     profile = request.user.profile
-    message = profile.messages.get(id=pk)
+    message = get_object_or_404(profile.messages.all(), id=pk)
+
     if message.is_read == False:
         message.is_read = True
         message.save()
+
     context = {'message': message}
     return render(request, 'users/message.html', context)
 
 
+@login_required(login_url='login')
 def createMessage(request, pk):
-    recipient = Profile.objects.get(id=pk)
+    recipient = get_object_or_404(Profile, id=pk)
     form = MessageForm()
 
-    try:
-        sender = request.user.profile
-    except:
-        sender = None
+    sender = request.user.profile
 
     if request.method == 'POST':
         form = MessageForm(request.POST)
@@ -198,9 +205,8 @@ def createMessage(request, pk):
             message.sender = sender
             message.recipient = recipient
 
-            if sender:
-                message.name = sender.name
-                message.email = sender.email
+            message.name = sender.name
+            message.email = sender.email
             message.save()
 
             messages.success(request, 'Your message was successfully sent!')
