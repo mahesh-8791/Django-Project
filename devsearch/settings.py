@@ -24,9 +24,10 @@ SECRET_KEY = os.environ.get('SECRET_KEY', 'dev-only-insecure-key-change-me')
 
 DEBUG = os.environ.get('DEBUG', 'True') == 'True'
 
-# Feature switches (set to False on the live demo)
+# Feature switches (closed by default; set to True to open locally)
 ALLOW_SIGNUP = os.environ.get('ALLOW_SIGNUP', 'False') == 'True'
 ALLOW_PASSWORD_RESET = os.environ.get('ALLOW_PASSWORD_RESET', 'False') == 'True'
+SHOW_LOGIN_LINK = os.environ.get('SHOW_LOGIN_LINK', 'True') == 'True'
 
 # Comma-separated list, e.g. "myapp.onrender.com,localhost"
 ALLOWED_HOSTS = os.environ.get(
@@ -130,27 +131,18 @@ WSGI_APPLICATION = 'devsearch.wsgi.application'
 
 # Database
 # https://docs.djangoproject.com/en/3.2/ref/settings/#databases
-# DATABASES = {
-#     'default': {
-#         'ENGINE': 'django.db.backends.postgresql',
-#         'NAME': 'devsearch',
-#         'USER': os.environ.get('DB_USER'),
-#         'PASSWORD': os.environ.get('DB_PASS'),
-#         'HOST': os.environ.get('DB_HOST'),
-#         'PORT': '5432',
-#     }
-# }
-
 
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
         'NAME': BASE_DIR / 'db.sqlite3',
     }
-    if os.environ.get('DATABASE_URL'):
+}
+
+# On the host, DATABASE_URL points to the Postgres database (e.g. Neon)
+if os.environ.get('DATABASE_URL'):
     DATABASES['default'] = dj_database_url.config(
         conn_max_age=600, ssl_require=True)
-}
 
 
 # Password validation
@@ -230,3 +222,24 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 if os.getcwd() == '/app':
     DEBUG = False
+
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
+
+# Render sits behind a proxy that terminates HTTPS
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+CSRF_TRUSTED_ORIGINS = [
+    o for o in os.environ.get('CSRF_TRUSTED_ORIGINS', '').split(',') if o]
+
+# Render provides this variable automatically
+RENDER_HOST = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
+if RENDER_HOST:
+    ALLOWED_HOSTS.append(RENDER_HOST)
+    CSRF_TRUSTED_ORIGINS.append(f'https://{RENDER_HOST}')
+
+if not DEBUG:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
